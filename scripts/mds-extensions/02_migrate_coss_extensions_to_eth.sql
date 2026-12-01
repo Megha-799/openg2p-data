@@ -1494,4 +1494,24 @@ END $$;
 ALTER TABLE g2p_list_versions ENABLE TRIGGER trg_g2p_list_versions_guard;
 ALTER TABLE g2p_list_version_values ENABLE TRIGGER trg_g2p_list_version_values_guard;
 
+-- Objects created above belong to the role that owns the MDS tables (the API's database user),
+-- whoever runs this file. Otherwise the API's start-up migration, which re-creates its trigger
+-- function, fails with "must be owner of function ..." (seen on dev, 2026-12-01).
+DO $$
+DECLARE
+  app_owner text := (SELECT tableowner FROM pg_tables WHERE schemaname = current_schema() AND tablename = 'g2p_attributes');
+  obj text;
+BEGIN
+  FOREACH obj IN ARRAY ARRAY['g2p_mds_prefix_for_list(text)', 'g2p_auto_generate_mds_id()', 'g2p_coss_catalog_certification()'] LOOP
+    IF to_regprocedure(obj) IS NOT NULL THEN
+      EXECUTE format('ALTER FUNCTION %s OWNER TO %I', obj, app_owner);
+    END IF;
+  END LOOP;
+  FOREACH obj IN ARRAY ARRAY['g2p_list_code_counters']::text[] LOOP
+    IF to_regclass(obj) IS NOT NULL THEN
+      EXECUTE format('ALTER TABLE %s OWNER TO %I', obj, app_owner);
+    END IF;
+  END LOOP;
+END $$;
+
 COMMIT;
